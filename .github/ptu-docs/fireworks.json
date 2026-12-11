@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "fireworks",
   "source": "https://learn.microsoft.com/en-us/azure/foundry/how-to/fireworks/fireworks-model-catalog",
-  "documentSha256": "0dbea092a1b565e0b389bece39368c2cb0940d2cc485c331c04642958d2a1111",
-  "modelCount": 39,
+  "documentSha256": "d61145260ffe927a04bf2e4309e2707e3d312933099289fe16123ff43d8c3d02",
+  "modelCount": 43,
   "sections": [
     {
       "heading": "Fireworks model catalog, deployment types, and regions in Microsoft Foundry - Microsoft Foundry | Microsoft Learn",
@@ -19,7 +19,7 @@
     },
     {
       "heading": "Fireworks model catalog, deployment types, and regions in Microsoft Foundry - Microsoft Foundry | Microsoft Learn > Pay-per-token",
-      "sha256": "3b333f98ee8cdf1de2401f58a5d818deb9cf42036a71268bfbbd830b6f9fe94f",
+      "sha256": "68a09785945efe6c230376267c52c9df59387e8055268da92b0c82bf17b73a6a",
       "tables": [
         {
           "headers": [
@@ -40,11 +40,11 @@
               "—"
             ],
             [
-              "`FW-GLM-5.2-Fast`",
+              "`FW-DeepSeek-V4.1-Flash-1017`",
               "GA",
-              "",
               "✅",
-              "2026-10-29",
+              "",
+              "—",
               "—"
             ],
             [
@@ -72,12 +72,20 @@
               "—"
             ],
             [
+              "`FW-Kimi-K3.1-Pro`",
+              "GA",
+              "✅",
+              "",
+              "—",
+              "—"
+            ],
+            [
               "`FW-MiniMax-M3`",
               "GA",
               "",
               "✅",
-              "—",
-              "—"
+              "2026-11-25",
+              "`FW-DeepSeek-V4.1-Flash`"
             ],
             [
               "`FW-Nemotron-3-Ultra-NVFP4`",
@@ -144,6 +152,14 @@
               "`FW-GLM-5.3`"
             ],
             [
+              "`FW-GLM-5.2-Fast`",
+              "Retired",
+              "",
+              "",
+              "2026-10-29",
+              "—"
+            ],
+            [
               "`FW-GPT-OSS-120B`",
               "Retired",
               "",
@@ -190,7 +206,7 @@
     },
     {
       "heading": "Fireworks model catalog, deployment types, and regions in Microsoft Foundry - Microsoft Foundry | Microsoft Learn > Provisioned throughput units (PTU)",
-      "sha256": "0017d02f17134c24b5c34a055ffa39c98eac9ca5464227f3cb28ddd0e4e8f19d",
+      "sha256": "53a9e822b884bd2a51940b43a366b86294b833430df5eb18b2609613cf596401",
       "tables": [
         {
           "headers": [
@@ -375,6 +391,16 @@
               "99% &gt; 50 TPS"
             ],
             [
+              "Moonshot AI",
+              "`FW-Kimi-K3.1-Pro`",
+              "✅",
+              "✅",
+              "1,200",
+              "600",
+              "1,950",
+              "99% &gt; 50 TPS"
+            ],
+            [
               "NVIDIA",
               "`FW-Nemotron-3-Super-120B-A12B-BF16`",
               "✅",
@@ -392,6 +418,26 @@
               "400",
               "200",
               "550",
+              "99% &gt; 50 TPS"
+            ],
+            [
+              "NVIDIA",
+              "`FW-NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16`",
+              "✅",
+              "✅",
+              "720",
+              "360",
+              "1,200",
+              "99% &gt; 50 TPS"
+            ],
+            [
+              "NVIDIA",
+              "`FW-NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4`",
+              "✅",
+              "✅",
+              "360",
+              "180",
+              "14,950",
               "99% &gt; 50 TPS"
             ],
             [
@@ -593,10 +639,44 @@
               "Global: 1Data Zone Provisioned: 160",
               "Global: 1,645Data Zone Provisioned: 1,050",
               "99% &gt; 50 TPS"
+            ],
+            [
+              "Z.ai",
+              "`FW-GLM-5.3-Flash`",
+              "✅",
+              "",
+              "5",
+              "1",
+              "20,050",
+              "99% &gt; 50 TPS"
             ]
           ]
         }
       ],
+      "formulas": []
+    },
+    {
+      "heading": "Fireworks model catalog, deployment types, and regions in Microsoft Foundry - Microsoft Foundry | Microsoft Learn > Fireworks on Foundry pricing and serverless mode mapping",
+      "sha256": "4dd91c448646a89acd31c4dfc2e14a71fa896e2f6339ee213bcda327095b6537",
+      "tables": [],
+      "formulas": []
+    },
+    {
+      "heading": "Fireworks model catalog, deployment types, and regions in Microsoft Foundry - Microsoft Foundry | Microsoft Learn > Fireworks on Foundry pricing and serverless mode mapping > Why does Fireworks on Foundry use Fireworks Direct's Priority serverless mode?",
+      "sha256": "53052aa9ab855b6d1c70e18d9bb57926c75b76921ea3509f661c08c79653c060",
+      "tables": [],
+      "formulas": []
+    },
+    {
+      "heading": "Fireworks model catalog, deployment types, and regions in Microsoft Foundry - Microsoft Foundry | Microsoft Learn > Fireworks on Foundry pricing and serverless mode mapping > Pricing example: FW-GLM-5.3",
+      "sha256": "3209f47102683a1aa14deb2e0cec123f6d724c51927182d40c5adcafd4944ebf",
+      "tables": [],
+      "formulas": []
+    },
+    {
+      "heading": "Fireworks model catalog, deployment types, and regions in Microsoft Foundry - Microsoft Foundry | Microsoft Learn > Fireworks on Foundry pricing and serverless mode mapping > Pricing updates",
+      "sha256": "6674f81f0e9ca82e9be0d53739ab216d4013a4da6896e274d64e0082c40b5ae6",
+      "tables": [],
       "formulas": []
     }
   ]
