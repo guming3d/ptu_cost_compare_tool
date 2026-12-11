@@ -145,7 +145,32 @@ export async function waitForRevision(readApp, revision, target, report, delay =
   throw new Error('The new revision did not become ready within ten minutes; inspect Azure before retrying.');
 }
 
-export async function verifySite(directory, baseUrl, fetcher = fetch) {
+const siteAsset = (path) => /^\/assets\/[\w./-]+\.(?:js|css)$/.test(path) && !path.includes('..');
+
+function assetPaths(html) {
+  const paths = new Set([...html.toString().matchAll(/(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g)]
+    .map(([, path]) => path));
+  if (!paths.size) throw new Error('The tested HTML contains no application assets.');
+  if ([...paths].some((path) => !siteAsset(path))) throw new Error('Unsafe application asset path.');
+  return paths;
+}
+
+export async function siteManifest(directory) {
+  const html = await readFile(join(directory, 'index.html'));
+  const manifest = { '/': hash(html) };
+  for (const path of assetPaths(html)) {
+    manifest[path] = hash(await readFile(join(directory, path.slice(1))));
+  }
+  return manifest;
+}
+
+export async function verifySite(manifest, baseUrl, fetcher = fetch) {
+  const entries = Object.entries(manifest ?? {});
+  if (!Object.hasOwn(manifest ?? {}, '/') || entries.length < 2 ||
+      entries.some(([path, digest]) => (path !== '/' && !siteAsset(path)) ||
+        typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest))) {
+    throw new Error('Invalid expected site manifest.');
+  }
   const base = new URL(baseUrl);
   const get = async (path) => {
     const response = await fetcher(new URL(path, base), {
@@ -155,23 +180,30 @@ export async function verifySite(directory, baseUrl, fetcher = fetch) {
     return Buffer.from(await response.arrayBuffer());
   };
   if ((await get('/health')).toString().trim() !== 'healthy') throw new Error('The health endpoint is not healthy.');
-  const expected = await readFile(join(directory, 'index.html'));
-  if (hash(await get(`/?ptu_deploy=${Date.now()}`)) !== hash(expected)) {
+  const html = await get(`/?ptu_deploy=${Date.now()}`);
+  if (hash(html) !== manifest['/']) {
     throw new Error('The served HTML does not match the tested image.');
   }
-  const assets = [...expected.toString().matchAll(/(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g)]
-    .map((match) => match[1]);
-  if (!assets.length) throw new Error('The tested HTML contains no application assets.');
-  for (const asset of new Set(assets)) {
-    if (asset.includes('..') || new URL(asset, base).origin !== base.origin) throw new Error('Unsafe application asset path.');
-    if (hash(await get(asset)) !== hash(await readFile(join(directory, asset.slice(1))))) {
+  const assets = assetPaths(html);
+  if (entries.length !== assets.size + 1 || [...assets].some((asset) => !Object.hasOwn(manifest, asset))) {
+    throw new Error('Manifest does not cover the tested HTML assets.');
+  }
+  for (const asset of assets) {
+    if (hash(await get(asset)) !== manifest[asset]) {
       throw new Error(`The served asset does not match the tested image: ${asset}.`);
     }
   }
 }
 
 function command(binary, args) {
-  return execFileSync(binary, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 600000 }).trim();
+  try {
+    return execFileSync(binary, args, {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 8 * 1024 * 1024, timeout: 600000,
+    }).trim();
+  } catch (error) {
+    // Azure and Docker errors can echo the private target or full command line.
+    throw new Error(`${binary} ${args[0]} failed (exit ${error.status ?? 'unknown'}).`);
+  }
 }
 
 const azure = (args) => JSON.parse(command('az', [...args, '--only-show-errors', '--output', 'json']));
@@ -182,7 +214,7 @@ const reportPath = () => process.env.DEPLOY_REPORT;
 
 async function save(report) {
   await mkdir(dirname(reportPath()), { recursive: true });
-  await writeFile(reportPath(), `${JSON.stringify({ ...report, runAttempt: process.env.GITHUB_RUN_ATTEMPT }, null, 2)}\n`);
+  await writeFile(reportPath(), `${JSON.stringify(report)}\n`, { mode: 0o600 });
 }
 
 async function readReport() {
@@ -190,23 +222,18 @@ async function readReport() {
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
 }
 
-async function summary(report) {
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    await writeFile(process.env.GITHUB_STEP_SUMMARY,
-      `## Container App ${report.dryRun ? 'dry run' : 'deployment'}\n\n${report.message}\n\n`
-      + `Commit: \`${report.sha ?? 'unresolved'}\`\n\n`
-      + (report.url ? `Site: ${report.url}\n\n` : '')
-      + (report.image ? `Image: \`${report.image}\`\n\n` : '')
-      + (report.previousImage ? `Previous image (rollback): \`${report.previousImage}\`\n\n` : ''),
-      { flag: 'a' });
-  }
-}
-
 async function assertCurrent(github, release) {
   const master = await github.repo('/git/ref/heads/master');
   if (master.object?.sha !== release.sha) throw new Error('Master changed during validation; refusing a stale deployment.');
   if (!release.dryRun) {
     approvedMerge(await github.repo(`/pulls/${release.number}`), github.repository, release.sha);
+  }
+}
+
+export function assertPrivateRegistry(registry, target) {
+  if (registry.loginServer !== target.server || registry.adminUserEnabled || registry.anonymousPullEnabled ||
+      registry.id.toLowerCase() !== target.registryId.toLowerCase()) {
+    throw new Error('Registry identity, scope or private access differs from the approved target.');
   }
 }
 
@@ -225,34 +252,22 @@ async function preflight(github) {
   const app = resource(target.id);
   const previousImage = assertTarget(app, target);
   const registry = azure(['acr', 'show', '--name', target.registry, '--subscription', target.subscription]);
-  if (registry.loginServer !== target.server || registry.adminUserEnabled ||
-      registry.id.toLowerCase() !== target.registryId.toLowerCase()) {
-    throw new Error('Registry identity, scope or passwordless configuration differs from the approved target.');
-  }
+  assertPrivateRegistry(registry, target);
   if (!permits(permissions(target.id), 'Microsoft.App/containerApps/write') ||
       !permits(permissions(target.registryId), 'Microsoft.ContainerRegistry/registries/push/write')) {
     throw new Error('The federated identity lacks the required resource-scoped image update/push permission.');
   }
-  command('docker', ['load', '--input', join(process.env.RELEASE_DIR, 'image.tar')]);
   const image = JSON.parse(command('docker', ['image', 'inspect', `ptu-cost-planner:${release.sha}`]))[0];
   if (image.Config?.Labels?.['org.opencontainers.image.revision'] !== release.sha) {
-    throw new Error('The uploaded image was not built from the resolved commit.');
+    throw new Error('The runner-local image was not built from the resolved commit.');
   }
   command('az', ['acr', 'login', '--name', target.registry, '--subscription', target.subscription, '--only-show-errors']);
   command('docker', ['manifest', 'inspect', previousImage]);
   const report = {
     ...release, previousImage, configurationHash: configurationHash(app),
     url: `https://${app.properties.configuration.ingress.fqdn}/`,
-    status: release.dryRun ? 'success' : 'pending',
-    message: release.dryRun
-      ? 'Dry run passed: tests, image smoke test, federated Azure login, target configuration, registry access and deployment permissions verified. No image was pushed and the Container App was not changed.'
-      : 'Merged source, tested image, Azure target and scoped deployment permissions verified.',
   };
   await save(report);
-  await summary(report);
-  if (process.env.GITHUB_OUTPUT) {
-    await writeFile(process.env.GITHUB_OUTPUT, `url=${report.url}\n`, { flag: 'a' });
-  }
 }
 
 async function deploy(github) {
@@ -294,40 +309,40 @@ async function deploy(github) {
   }
   await waitForRevision(() => resource(target.id), `${target.app}--${suffix}`, target, report);
   for (let attempt = 0; ; attempt++) {
-    try { await verifySite(join(process.env.RELEASE_DIR, 'site'), report.url); break; }
+    try { await verifySite(JSON.parse(process.env.SITE_MANIFEST), report.url); break; }
     catch (error) { if (attempt === 11) throw error; await pause(10000); }
   }
-  report.status = 'success';
-  report.revision = `${target.app}--${suffix}`;
-  report.message = `Deployment passed for merged commit ${report.sha}. The new revision is ready and serves the tested HTML/assets; health passed. Existing configuration and identity are unchanged.\n\nSite: ${report.url}\nRevision: \`${report.revision}\`\nImage: \`${report.image}\`\nPrevious image (rollback): \`${report.previousImage}\``;
-  await save(report);
-  await summary(report);
 }
 
-async function notify(github, event) {
-  const results = JSON.parse(process.env.JOB_RESULTS);
-  let report = await readReport();
-  if (report?.runAttempt !== process.env.GITHUB_RUN_ATTEMPT) report = null;
-  const success = results.deploy?.result === 'success' && report?.status === 'success';
-  report ??= {
-    dryRun: process.env.DRY_RUN === 'true',
-    message: `Deployment workflow did not complete. Source: ${results.resolve?.result}; build: ${results.build?.result}; Azure: ${results.deploy?.result}. Inspect the linked run. The app might not have been updated.`,
+export async function notify(github, event, env = process.env) {
+  const success = env.DEPLOY_RESULT === 'success';
+  const dryRun = env.DRY_RUN === 'true';
+  const report = {
+    kind: 'deployment', status: success ? 'success' : 'failure',
+    message: !success ? 'The workflow did not complete successfully. Check the linked run before retrying.'
+      : dryRun ? 'Dry run passed. No image was pushed or deployed.'
+        : 'Deployment completed. Health and site content checks passed.',
   };
-  report.kind = 'deployment';
-  report.status = success ? 'success' : 'failure';
-  if (!success && !report.message.includes('did not complete')) {
-    report.message = `Deployment workflow failed. ${report.message} Inspect the linked run before retrying.`;
-  }
-  const number = report.number ?? event.pull_request?.number ?? process.env.PR_NUMBER;
+  const number = event.pull_request?.number ?? env.PR_NUMBER;
   if (/^[1-9]\d*$/.test(String(number))) report.pr = { url: `https://github.com/${github.repository}/pull/${number}` };
-  const runUrl = `${process.env.GITHUB_SERVER_URL}/${github.repository}/actions/runs/${process.env.GITHUB_RUN_ID}`;
-  await publishReport(github, report, runUrl, `deployment:${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT}`);
-  await summary(report);
+  const runUrl = `${env.GITHUB_SERVER_URL}/${github.repository}/actions/runs/${env.GITHUB_RUN_ID}`;
+  await publishReport(github, report, runUrl, `deployment:${env.GITHUB_RUN_ID}:${env.GITHUB_RUN_ATTEMPT}`);
+  if (env.GITHUB_STEP_SUMMARY) {
+    await writeFile(env.GITHUB_STEP_SUMMARY, `${report.message}\n`, { flag: 'a' });
+  }
 }
 
 async function main() {
   const mode = process.argv[2];
-  if (mode === 'verify-site') return verifySite(process.env.SITE_DIR, process.env.PROBE_URL);
+  if (mode === 'site-manifest') {
+    console.log(JSON.stringify(await siteManifest(process.env.SITE_DIR)));
+    return;
+  }
+  if (mode === 'verify-site') {
+    const manifest = process.env.SITE_MANIFEST
+      ? JSON.parse(process.env.SITE_MANIFEST) : await siteManifest(process.env.SITE_DIR);
+    return verifySite(manifest, process.env.PROBE_URL);
+  }
   // 2026-03-10 omits merge_commit_sha, which the current-tip approval guard requires.
   const github = new GitHub(process.env.GITHUB_TOKEN, process.env.GITHUB_REPOSITORY, fetch, '2022-11-28');
   const event = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8'));
@@ -344,11 +359,7 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(async (error) => {
-    if (reportPath() && ['preflight', 'deploy'].includes(process.argv[2])) {
-      const report = await readReport().catch(() => null);
-      await save({ ...report, status: 'failure', message: error.message }).catch(() => {});
-    }
+  main().catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
   });

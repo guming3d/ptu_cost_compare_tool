@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  approvedMerge, resolveSource, assertTarget, configurationHash, imagePatch, permits, waitForRevision, verifySite,
+  approvedMerge, resolveSource, assertTarget, assertPrivateRegistry, configurationHash, imagePatch, permits,
+  waitForRevision, siteManifest, verifySite, notify,
 } from './deploy-containerapp.mjs';
 import { GitHub } from './ptu-docs.mjs';
 
@@ -148,6 +149,42 @@ test('permission preflight honors exclusions instead of accepting an unrelated b
     'Microsoft.ContainerRegistry/registries/push/write'), false);
 });
 
+test('release preflight refuses a matching registry that allows anonymous image pulls', () => {
+  const registry = { id: 'existing-registry', loginServer: target.server, adminUserEnabled: false };
+  const expected = { ...target, registryId: registry.id };
+  assert.doesNotThrow(() => assertPrivateRegistry({ ...registry, anonymousPullEnabled: false }, expected));
+  assert.throws(() => assertPrivateRegistry({ ...registry, anonymousPullEnabled: true }, expected), /private access/);
+});
+
+test('public failure notifications do not copy private deployment state to issues or summaries', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'ptu-report-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = {
+    DEPLOY_RESULT: 'failure', DEPLOY_REPORT: join(dir, 'report.json'), GITHUB_STEP_SUMMARY: join(dir, 'summary'),
+    GITHUB_SERVER_URL: 'https://github.com', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '1',
+  };
+  await writeFile(env.DEPLOY_REPORT, JSON.stringify({
+    runAttempt: '1', status: 'failure', message: 'private-target.invalid: failed to pull', previousImage: `private@sha256:${digest}`,
+  }));
+  let comment;
+  const github = {
+    repository,
+    list: async (path) => path.startsWith('/issues?') ? [{
+      number: 7, user: { login: 'github-actions[bot]' }, body: '<!-- ptu-docs-status -->',
+    }] : [],
+    repo: async (path, method, data) => {
+      assert.equal(path, '/issues/7/comments');
+      assert.equal(method, 'POST');
+      comment = data.body;
+    },
+  };
+  await notify(github, { pull_request: { number: 3 } }, env);
+  assert.match(comment, /deployment: failure/);
+  assert.match(comment, /actions\/runs\/123/);
+  assert.match(comment, /pull\/3/);
+  assert.doesNotMatch(comment + await readFile(env.GITHUB_STEP_SUMMARY, 'utf8'), /private-target|sha256:/);
+});
+
 test('a ready revision waits for completed provisioning and rejects configuration drift', async () => {
   const ready = app();
   ready.properties.latestReadyRevisionName = 'test--gh-123-1';
@@ -177,11 +214,17 @@ test('health verification rejects old HTML or modified assets even when HTTP ret
     '/health': 'healthy\n', '/': html, '/assets/app.js': 'tested JavaScript', '/assets/app.css': 'tested CSS',
   };
   const fetcher = async (url) => new Response(contents[url.pathname] ?? '', { status: 200 });
-  await assert.doesNotReject(verifySite(directory, 'https://test.azurecontainerapps.io/', fetcher));
+  const manifest = JSON.parse(JSON.stringify(await siteManifest(directory)));
+  const verify = (expected = manifest) => verifySite(expected, 'https://test.azurecontainerapps.io/', fetcher);
+  await assert.doesNotReject(verify());
+  const incomplete = { ...manifest };
+  delete incomplete['/assets/app.js'];
+  await assert.rejects(verify(incomplete), /does not cover/);
+  await assert.rejects(verify({ ...manifest, '//other.example/a.js': digest }), /Invalid expected site manifest/);
   contents['/assets/app.js'] = 'old JavaScript';
-  await assert.rejects(verifySite(directory, 'https://test.azurecontainerapps.io/', fetcher), /served asset/);
+  await assert.rejects(verify(), /served asset/);
   contents['/'] = '<html>old release</html>';
-  await assert.rejects(verifySite(directory, 'https://test.azurecontainerapps.io/', fetcher), /served HTML/);
+  await assert.rejects(verify(), /served HTML/);
   contents['/health'] = 'not healthy';
-  await assert.rejects(verifySite(directory, 'https://test.azurecontainerapps.io/', fetcher), /health endpoint/);
+  await assert.rejects(verify(), /health endpoint/);
 });
