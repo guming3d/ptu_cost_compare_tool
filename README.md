@@ -179,9 +179,11 @@ Direct pushes and merges by other actors do not deploy.
 
 The workflow resolves the exact merged commit and refuses stale commits after
 `master` moves. It runs the automation tests, all application tests, TypeScript
-and production build, then builds and smoke-tests the Docker image without Azure
-credentials. A separate Azure job downloads that tested image, publishes a unique
-tag, and updates the existing app using its immutable digest. Only the image and
+and production build. Only hashes of the tested HTML, JavaScript and CSS pass to
+the release runner. That runner builds the reviewed Dockerfile, checks the image
+against those hashes before Azure login, then pushes the same image only to the
+private registry and updates the existing app using its immutable digest. No image
+or deployment report is uploaded as a GitHub artifact. Only the image and
 revision suffix change; ingress, networking, scaling, environment variables,
 secrets, registry configuration and managed identity are preserved and checked.
 The new revision must become ready and serve the tested HTML/JavaScript/CSS, and
@@ -189,12 +191,13 @@ The new revision must become ready and serve the tested HTML/JavaScript/CSS, and
 partway through.
 
 Passwordless Azure login uses the `container-app-production` GitHub environment,
-restricted to `master`, with these environment-scoped settings:
+restricted to `master`. Before merging, configure these **environment secrets**
+(existing target variables must also be set as secrets with the same names):
 
 | Kind | Names |
 | --- | --- |
 | Secrets | `PTU_DEPLOY_AZURE_CLIENT_ID`, `PTU_DEPLOY_AZURE_TENANT_ID`, `PTU_DEPLOY_AZURE_SUBSCRIPTION_ID` |
-| Variables | `AZURE_RESOURCE_GROUP`, `AZURE_CONTAINER_APP`, `AZURE_CONTAINER_NAME`, `AZURE_CONTAINER_REGISTRY`, `AZURE_IMAGE_REPOSITORY` |
+| Target secrets | `AZURE_RESOURCE_GROUP`, `AZURE_CONTAINER_APP`, `AZURE_CONTAINER_NAME`, `AZURE_CONTAINER_REGISTRY`, `AZURE_IMAGE_REPOSITORY` |
 
 The dedicated identity trusts only
 `repo:guming3d/ptu_cost_compare_tool:environment:container-app-production`.
@@ -204,8 +207,10 @@ The app's own managed identity retains its existing `AcrPull` assignment.
 No Azure password, registry admin key, or laptop process is required.
 
 Deployment outcomes use the same owner-mentioned email/status issue as weekly
-checks; native Actions failure email remains the fallback. The run summary and
-deployment report retain the previous image digest for manual rollback. A failed
+checks; native Actions failure email remains the fallback. Public notifications
+give the outcome and GitHub links, not Azure endpoints, revisions or image digests.
+For rollback, find the previous ready revision and its pinned image in Azure
+Container Apps revision history; confirm that digest still exists in ACR. A failed
 health check is an alert, not an automatic rollback; inspect the revision before
 retrying or restoring the previous image. Do not edit app settings concurrently
 with a release.
@@ -218,6 +223,10 @@ manual retry requires `dry_run` disabled and the number of an already
 owner-merged PR whose merge commit is still the current `master` tip. If newer
 commits exist, review and merge the newest PR instead. No unmerged PR can be
 deployed using the manual trigger.
+
+When replacing the older workflow that uploaded image archives, disable that
+workflow before the migration merge. After owner review and merge, re-enable it
+on `master`, run the dry run above, then retry with the merged PR number.
 
 ### Official-document refresh (October 28, 2026)
 
