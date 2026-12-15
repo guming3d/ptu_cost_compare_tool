@@ -389,6 +389,11 @@ a:focus-visible,
   gap: 12px;
 }
 
+.field-grid .field-label {
+  flex-grow: 1;
+  text-wrap: balance;
+}
+
 .field-label {
   color: var(--text);
   font-size: 0.875rem;
