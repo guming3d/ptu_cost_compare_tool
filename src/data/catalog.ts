@@ -33,6 +33,8 @@ function hasValidNormalizedTextConfig(value: Record<string, unknown>): boolean {
     Number.isFinite(weights.cached) &&
     weights.cached >= 0 &&
     isPositive(weights.cacheWrite) &&
+    ((!("cacheWrite12h" in weights) && !("12-hour cache write token price per 1k" in value)) ||
+      (isPositive(weights.cacheWrite12h) && isPositive(value["12-hour cache write token price per 1k"]))) &&
     isPositive(value["input token price per 1k"]) &&
     isPositive(value["input token price per 1k with cache hit"]) &&
     isPositive(value["cache write token price per 1k"]) &&

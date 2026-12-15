@@ -47,14 +47,14 @@ Pricing and throughput metadata remains in `model_config.json`. The in-app catal
 
 `azure openai gpt-6-luna (2026-09-22)` uses the [normalized-token sizing method](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing#convert-normalized-tokens-to-ptus):
 **59,400 normalized TPM per PTU**, a **15-PTU minimum**, and **5-PTU increments** for Global, Data Zone, and Regional deployments.
-Short-context weights for ordinary input, cached input, cache writes, and output are **1 / 0.1 / 1.25 / 5**; long-context weights are **2 / 0.2 / 2.5 / 7.5**.
+Short-context weights for ordinary input, cached input, 30-minute writes, 12-hour writes, and output are **1 / 0.1 / 1.25 / 2.5 / 5**; long-context weights are **2 / 0.2 / 2.5 / 5 / 7.5**.
 Split input into disjoint buckets, multiply each by its weight and RPM, divide by 59,400, then round up to a supported deployment size.
 The existing context selector, automatic/manual cache writes, live normalization panel, and optimizer apply to Luna.
 
 Luna-specific **Global Standard USD** prices were verified using the [Azure Retail Prices API](https://prices.azure.com/api/retail/prices), East US 2 `6-luna ShortCo/LongCo Std Gl` meters (effective September 1, 2026).
 Per million tokens, ordinary input / cached input / default cache write / output cost **$0.10 / $0.01 / $0.125 / $0.50** for short context and **$0.20 / $0.02 / $0.25 / $0.75** for long context.
-Extended cache-write retention is not modeled. Global Standard PayGO is an independent benchmark, not a Data Zone or Regional quote; PTU commitment rates retain the existing planning assumptions.
-Other model entries and the catalog-wide verification date are unchanged. Browser-saved custom catalogs are preserved; use **Restore bundled catalog** if Luna is missing.
+12-hour writes cost **$0.25/M** short and **$0.50/M** long. Global Standard PayGO is an independent benchmark, not a Data Zone or Regional quote; PTU commitment rates retain the existing planning assumptions.
+Browser-saved custom catalogs are preserved. Back up any customizations before using **Restore bundled catalog** to load the latest models and rates.
 
 ### GPT-image-2 and GPT-image-2.5 PTU sizing
 
@@ -256,21 +256,20 @@ Automatic sizing reuses the existing DeepSeek **4:1 estimated output weight**, n
 
 Existing DeepSeek entries and the catalog-wide verification date are unchanged. Browser-saved catalogs are preserved; use **Restore bundled catalog** to load the new entry if a saved override is active.
 
-### GPT-6 normalized token accounting (October 15, 2026)
+### GPT-6 normalized token accounting (December 15, 2026)
 
-`gpt-6.1-sol (2026-09-29)` and `gpt-6-sol (2026-09-22)` use the current [Microsoft sizing guide](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing#normalized-token-pricing-for-gpt-6-astra-and-newer-models). Both provide **3,000 normalized TPM per PTU**, with a Global / Data Zone minimum of 15 PTUs and increment of 5, or a Regional minimum and increment of 50. The published latency targets are 99% > 50 TPS for GPT-6.1 Sol and 99% > 80 TPS for GPT-6 Sol.
+The [Microsoft sizing guide](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing#normalized-token-weights) lists **2,950 normalized TPM/PTU** for GPT-6.2 Sol and **750** for GPT-6.2 Astra (both 2026-11-17). GPT-6.1 Sol and GPT-6 Sol each provide **3,000**. All six GPT-6 models use a Global / Data Zone minimum of 15 and increment of 5. Regional minimum / increment is **25 / 25** for GPT-6.2 Sol and Astra, GPT-6.1 Sol and GPT-6 Astra, or **15 / 5** for GPT-6 Sol and Luna and the three GPT-5.6 models.
 
-Select the applicable context tier explicitly. Each input token belongs to exactly one bucket: uncached, cache read, or cache write. Weights below are ordered as uncached input / cached input / cache write / output.
+Select the context tier explicitly. Enter **total cache writes** and the **12-hour subset** (default 0). The remainder uses 30-minute retention. For example, 350 writes including 100 with 12-hour retention means 250 at 30 minutes and 100 at 12 hours, not 450 writes.
 
 For GPT-6 models with cache-write pricing, cache write tokens per request default to `input tokens x (1 - cache hit rate / 100)` and update automatically as the input count or cache-hit rate changes. For example, 3,500 input tokens at a 90% cache-hit rate generate 350 cache writes. Editing the cache-write field overrides the estimate and keeps that value fixed until **Use automatic cache writes** is selected. Manual reads plus writes must still fit within the total input count. The same value feeds the live estimate, optimizer, saved comparisons, calculation details, and Excel export; other models retain their existing caching behavior.
 
 | Model | Short-context PTU weights | Long-context PTU weights |
 | --- | --- | --- |
-| GPT-6.1 Sol | 1 / 0.05 / 1.25 / 5 | 2 / 0.1 / 2.5 / 7.5 |
-| GPT-6 Sol | 1 / 0.1 / 1.25 / 5 | 2 / 0.2 / 2.5 / 7.5 |
-| GPT-6 Astra | 1 / 0.1 / 1.25 / 5 | 2 / 0.2 / 2.5 / 7.5 |
+| GPT-6.1 Sol, GPT-6.2 Sol and Astra | 1 / 0.05 / 1.25 / 2.5 / 5 | 2 / 0.1 / 2.5 / 5 / 7.5 |
+| GPT-6 Sol, Astra and Luna | 1 / 0.1 / 1.25 / 2.5 / 5 | 2 / 0.2 / 2.5 / 5 / 7.5 |
 
-**Weight = token-category price / the model's short-context input price**, including for long-context requests. Short-context cache reads therefore count as 10% for GPT-6 Sol/Astra or 5% for GPT-6.1 Sol; writes count as 125%. Long-context reads count as 20% or 10%, writes as 250%, and output as 750%. The current guide no longer lists the old GPT-6.1 short-cache 0.1 and Astra long-output 10 exceptions, so the bundled catalog now uses 0.05 and 7.5 respectively.
+Weights are ordered as ordinary input / cached input / 30-minute writes / 12-hour writes / output. Each uses the model's short-context input price as its baseline, even for long-context requests.
 
 The right-hand live normalization panel visualizes the disjoint input buckets, each category's token count and weight, its normalized contribution, and the full conversion from weighted tokens per request through RPM to raw and rounded PTUs. It uses the same bucket breakdown as the sizing calculation, including manual cache-write overrides and context changes. For GPT-6.1 Sol short context with 3,500 input tokens, 90% cache hit, 350 automatic cache writes, 300 output tokens, and 60 RPM: `(0 x 1 + 3150 x 0.05 + 350 x 1.25 + 300 x 5) x 60 = 125,700 normalized TPM`, or 41.9 raw PTUs and **45 Global / Data Zone PTUs**.
 
@@ -278,14 +277,16 @@ The split-input diagram shows the prompt from left to right: **cache read (green
 
 Browser-saved catalogs are preserved. If their configured weights differ from their price ratios, the panel warns that an old override may be in use; **Restore bundled catalog** loads the updated defaults without silently replacing intentional custom weights.
 
-| Model / tier | Input / 1M | Cached input / 1M | Cache write / 1M | Output / 1M |
-| --- | --- | --- | --- | --- |
-| GPT-6.1 Sol short | $2 | $0.10 | $2.50 | $10 |
-| GPT-6.1 Sol long | $4 | $0.20 | $5 | $15 |
-| GPT-6 Sol short | $2 | $0.20 | $2.50 | $10 |
-| GPT-6 Sol long | $4 | $0.40 | $5 | $15 |
+| Model / tier | Input / 1M | Cached input / 1M | 30m writes / 1M | 12h writes / 1M | Output / 1M |
+| --- | --- | --- | --- | --- | --- |
+| GPT-6.2 Astra short | $8 | $0.40 | $10 | $20 | $40 |
+| GPT-6.2 Astra long | $16 | $0.80 | $20 | $40 | $60 |
+| GPT-6.1 and 6.2 Sol short | $2 | $0.10 | $2.50 | $5 | $10 |
+| GPT-6.1 and 6.2 Sol long | $4 | $0.20 | $5 | $10 | $15 |
+| GPT-6 Sol short | $2 | $0.20 | $2.50 | $5 | $10 |
+| GPT-6 Sol long | $4 | $0.40 | $5 | $10 | $15 |
 
-Token prices retain the October 3, 2026 catalog values; normalized weights were checked against the guide on October 15, 2026. PTU reservation prices retain the existing catalog assumptions ($260 monthly or $221/month annual equivalent). Non-GPT-6 model entries and the catalog-wide verification date are unchanged; the three GPT-6 entries carry their own verification notes.
+GPT-6.2 and 12-hour write prices were checked against the [Azure Retail Prices API](https://prices.azure.com/api/retail/prices) (East US 2, Global Standard USD). PTU reservation prices retain the existing catalog assumptions ($260 monthly or $221/month annual equivalent).
 
 ### September model configurations
 
@@ -293,7 +294,7 @@ The September 11, 2026 [Microsoft sizing guide](https://learn.microsoft.com/en-u
 
 | Model | Normalized TPM / PTU | Global / Data Zone minimum / increment | Regional minimum / increment |
 | --- | --- | --- | --- |
-| `gpt-6-astra (2026-09-03)` | 600 | 15 / 5 | 50 / 50 |
+| `gpt-6-astra (2026-09-03)` | 600 | 15 / 5 | 25 / 25 |
 | `gpt-image-2 (2026-04-21)` | 1,200 | 100 / 100 | 100 / 100 |
 
 For Astra, select the applicable short- or long-context pricing tier explicitly; the supplied guide does not specify a context-length cutoff. Input tokens include uncached input, cache reads (the cache-hit percentage), and cache writes (the separate token count). The October 15 review refreshes the September snapshot to the current guide's weights shown above, including **7.5** for long-context output. PayGO long-context output remains $75 per million tokens. Existing non-GPT-6 models retain their prior caching behavior.

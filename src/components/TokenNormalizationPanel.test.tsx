@@ -158,7 +158,18 @@ describe("live token normalization panel", () => {
   it("shows regional rounding parameters", () => {
     const html = renderPanel("gpt-6.1-sol", { deploymentType: "Regional" });
     expect(html).toContain("<strong>50</strong>");
-    expect(html).toContain("max(50, ceil(41.9 / 50) x 50)");
+    expect(html).toContain("max(25, ceil(41.9 / 25) x 25)");
+  });
+
+  it.each(["en", "zh-CN"] satisfies Language[])("splits total writes by retention in %s", (language) => {
+    const html = renderPanel("gpt-6.2-sol", { cacheWrite12hTokens: 100 }, language);
+    const text = getUiText(language).normalization;
+    expect(html).toContain("3,500 = 3,150 + 250 + 100 + 0");
+    expect(html).toContain(`${text.buckets.cacheWrite}: 3,500 x (100% - 90%) = 350.`);
+    expect(html).toContain(text.cacheWrite30m);
+    expect(html).toContain(text.buckets.cacheWrite12h);
+    expect(html).toContain("<strong>133,200</strong>");
+    expect(html).not.toContain(text.catalogOverride);
   });
 
   it("respects custom catalog weights and warns about stale price ratios", () => {

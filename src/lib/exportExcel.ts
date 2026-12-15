@@ -39,7 +39,7 @@ export function exportResultsToExcel(
     text.ptuCost,
     text.efficiency,
     text.savings,
-    ...(hasContextInputs ? [text.contextMode, text.cacheWriteTokens] : []),
+    ...(hasContextInputs ? [text.contextMode, text.cacheWriteTokens, text.cacheWrite12hTokens] : []),
   ];
 
   const rows = results.map((result) => [
@@ -63,6 +63,7 @@ export function exportResultsToExcel(
     ...(hasContextInputs ? [
       result.contextMode ? localizeExplanationText(result.contextMode, language) : "",
       result.cacheWriteTokens ?? "",
+      result.cacheWrite12hTokens ?? "",
     ] : []),
   ]);
 

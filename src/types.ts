@@ -7,12 +7,14 @@ export interface PtuInputTokenWeights {
   uncached: number;
   cached: number;
   cacheWrite: number;
+  cacheWrite12h?: number;
 }
 
 export interface TokenConfig {
   "input token price per 1k": number | null;
   "input token price per 1k with cache hit": number | null;
   "cache write token price per 1k"?: number;
+  "12-hour cache write token price per 1k"?: number;
   "output token price per 1k": number | null;
   "output token multiple ratio"?: number;
   "PTU input token weights"?: PtuInputTokenWeights;
@@ -92,11 +94,13 @@ export interface ScenarioInput {
   ptuOverride?: boolean;
   contextMode?: ContextMode;
   cacheWriteTokens?: number;
+  /** Subset of cacheWriteTokens; the remainder uses 30-minute retention. */
+  cacheWrite12hTokens?: number;
   imageInputTokens?: number;
 }
 
 export interface NormalizedTokenBucket {
-  category: "uncached" | "cached" | "cacheWrite" | "image" | "output";
+  category: keyof PtuInputTokenWeights | "image" | "output";
   tokens: number;
   weight: number;
   normalizedTokens: number;
@@ -170,6 +174,7 @@ export interface ComparisonResult {
   tokenNormalization?: TokenNormalization;
   contextMode?: ContextMode;
   cacheWriteTokens?: number;
+  cacheWrite12hTokens?: number;
   explanation: CalculationExplanation;
 }
 

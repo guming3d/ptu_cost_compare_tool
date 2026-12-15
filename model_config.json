@@ -9,6 +9,7 @@
         "notes": [
             "Token prices are USD per 1,000 tokens. Null means unverified, never free.",
             "PTU model set and sizing follow the Microsoft Learn main sizing guide and linked Fireworks PTU table, reviewed 2026-10-28.",
+            "2026-12-15: GPT-6.2 sizing, GPT-6 cache write weights and GPT-5.6/GPT-6 Regional sizes follow https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing#normalized-token-weights. GPT-6.2 and 12-hour write prices use East US 2 Global Standard USD retail meters. The default write rate covers 30 minutes.",
             "Removed unlisted native Gemini 1.5 and MiniMax M2.5 entries. Removed retired PayGO-only DeepSeek V4 Flash 0731; FW-DeepSeek-V4-Flash is a separate PTU identity, not an alias.",
             "PayGO-only GLM 5.2 Fast and GLM 5.3 Flash are excluded from this PTU calculator because the reviewed table provides no PTU configuration.",
             "Existing Fireworks automatic output weights remain explicit estimates. New Fireworks models require benchmarked capacity because output weights are not published.",
@@ -26,28 +27,32 @@
             "input token price per 1k": 0.002,
             "input token price per 1k with cache hit": 0.0001,
             "cache write token price per 1k": 0.0025,
+            "12-hour cache write token price per 1k": 0.005,
             "output token price per 1k": 0.01,
             "PTU input token weights": {
                 "uncached": 1,
                 "cached": 0.05,
-                "cacheWrite": 1.25
+                "cacheWrite": 1.25,
+                "cacheWrite12h": 2.5
             },
             "long context": {
                 "output token multiple ratio": 7.5,
                 "input token price per 1k": 0.004,
                 "input token price per 1k with cache hit": 0.0002,
                 "cache write token price per 1k": 0.005,
+                "12-hour cache write token price per 1k": 0.01,
                 "output token price per 1k": 0.015,
                 "PTU input token weights": {
                     "uncached": 2,
                     "cached": 0.1,
-                    "cacheWrite": 2.5
+                    "cacheWrite": 2.5,
+                    "cacheWrite12h": 5
                 }
             },
             "PTU minumum deployment unit": 15,
             "PTU scale increment": 5,
-            "regional PTU minimum deployment unit": 50,
-            "regional PTU scale increment": 50,
+            "regional PTU minimum deployment unit": 25,
+            "regional PTU scale increment": 25,
             "input TPM per PTU": 3000,
             "PTU price of monthly commitment": 260,
             "PTU price of yearly commitment": 221,
@@ -55,9 +60,99 @@
             "PTU yearly discount": 0,
             "configuration notes": [
                 "Normalized token weights verified on 2026-10-15: https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing#normalized-token-pricing-for-gpt-6-astra-and-newer-models",
-                "All weights use the short-context input price as the baseline. Cache-read weights are 0.05 for short context and 0.1 for long context; cache-write weights are 1.25 and 2.5.",
+                "All weights use the short-context input price as the baseline. Cache-read weights are 0.05 for short context and 0.1 for long context; 30-minute write weights are 1.25 and 2.5, and 12-hour write weights are 2.5 and 5.",
                 "Published latency target: 99% > 50 TPS. Select the applicable context tier explicitly.",
                 "PTU reservation prices follow the existing catalog assumptions, not a new reservation quote."
+            ]
+        },
+        {
+            "model name": "azure openai gpt-6.2-sol (2026-11-17)",
+            "provider": "Azure OpenAI",
+            "catalog model id": "gpt-6.2-sol",
+            "PayGO pricing scope": "Global Standard",
+            "PayGO status": "available",
+            "output token multiple ratio": 5,
+            "input token price per 1k": 0.002,
+            "input token price per 1k with cache hit": 0.0001,
+            "cache write token price per 1k": 0.0025,
+            "12-hour cache write token price per 1k": 0.005,
+            "output token price per 1k": 0.01,
+            "PTU input token weights": {
+                "uncached": 1,
+                "cached": 0.05,
+                "cacheWrite": 1.25,
+                "cacheWrite12h": 2.5
+            },
+            "long context": {
+                "output token multiple ratio": 7.5,
+                "input token price per 1k": 0.004,
+                "input token price per 1k with cache hit": 0.0002,
+                "cache write token price per 1k": 0.005,
+                "12-hour cache write token price per 1k": 0.01,
+                "output token price per 1k": 0.015,
+                "PTU input token weights": {
+                    "uncached": 2,
+                    "cached": 0.1,
+                    "cacheWrite": 2.5,
+                    "cacheWrite12h": 5
+                }
+            },
+            "PTU minumum deployment unit": 15,
+            "PTU scale increment": 5,
+            "regional PTU minimum deployment unit": 25,
+            "regional PTU scale increment": 25,
+            "input TPM per PTU": 2950,
+            "PTU price of monthly commitment": 260,
+            "PTU price of yearly commitment": 221,
+            "PTU monthly discount": 0,
+            "PTU yearly discount": 0,
+            "configuration notes": [
+                "Global Standard benchmark: Azure OpenAI GPT6 6.2-sol ShCo/LoCo meters including Cd Wr 12hr Gl. PTU commitment prices remain planning assumptions."
+            ]
+        },
+        {
+            "model name": "azure openai gpt-6.2-astra (2026-11-17)",
+            "provider": "Azure OpenAI",
+            "catalog model id": "gpt-6.2-astra",
+            "PayGO pricing scope": "Global Standard",
+            "PayGO status": "available",
+            "output token multiple ratio": 5,
+            "input token price per 1k": 0.008,
+            "input token price per 1k with cache hit": 0.0004,
+            "cache write token price per 1k": 0.01,
+            "12-hour cache write token price per 1k": 0.02,
+            "output token price per 1k": 0.04,
+            "PTU input token weights": {
+                "uncached": 1,
+                "cached": 0.05,
+                "cacheWrite": 1.25,
+                "cacheWrite12h": 2.5
+            },
+            "long context": {
+                "output token multiple ratio": 7.5,
+                "input token price per 1k": 0.016,
+                "input token price per 1k with cache hit": 0.0008,
+                "cache write token price per 1k": 0.02,
+                "12-hour cache write token price per 1k": 0.04,
+                "output token price per 1k": 0.06,
+                "PTU input token weights": {
+                    "uncached": 2,
+                    "cached": 0.1,
+                    "cacheWrite": 2.5,
+                    "cacheWrite12h": 5
+                }
+            },
+            "PTU minumum deployment unit": 15,
+            "PTU scale increment": 5,
+            "regional PTU minimum deployment unit": 25,
+            "regional PTU scale increment": 25,
+            "input TPM per PTU": 750,
+            "PTU price of monthly commitment": 260,
+            "PTU price of yearly commitment": 221,
+            "PTU monthly discount": 0,
+            "PTU yearly discount": 0,
+            "configuration notes": [
+                "Global Standard benchmark: Azure OpenAI GPT6 6.2-astra ShCo/LoCo meters and 6.2 astra Cd Wr 12hr Gl. PTU commitment prices remain planning assumptions."
             ]
         },
         {
@@ -67,28 +162,32 @@
             "input token price per 1k": 0.002,
             "input token price per 1k with cache hit": 0.0002,
             "cache write token price per 1k": 0.0025,
+            "12-hour cache write token price per 1k": 0.005,
             "output token price per 1k": 0.01,
             "PTU input token weights": {
                 "uncached": 1,
                 "cached": 0.1,
-                "cacheWrite": 1.25
+                "cacheWrite": 1.25,
+                "cacheWrite12h": 2.5
             },
             "long context": {
                 "output token multiple ratio": 7.5,
                 "input token price per 1k": 0.004,
                 "input token price per 1k with cache hit": 0.0004,
                 "cache write token price per 1k": 0.005,
+                "12-hour cache write token price per 1k": 0.01,
                 "output token price per 1k": 0.015,
                 "PTU input token weights": {
                     "uncached": 2,
                     "cached": 0.2,
-                    "cacheWrite": 2.5
+                    "cacheWrite": 2.5,
+                    "cacheWrite12h": 5
                 }
             },
             "PTU minumum deployment unit": 15,
             "PTU scale increment": 5,
-            "regional PTU minimum deployment unit": 50,
-            "regional PTU scale increment": 50,
+            "regional PTU minimum deployment unit": 15,
+            "regional PTU scale increment": 5,
             "input TPM per PTU": 3000,
             "PTU price of monthly commitment": 260,
             "PTU price of yearly commitment": 221,
@@ -111,22 +210,26 @@
             "input token price per 1k": 0.0001,
             "input token price per 1k with cache hit": 0.00001,
             "cache write token price per 1k": 0.000125,
+            "12-hour cache write token price per 1k": 0.00025,
             "output token price per 1k": 0.0005,
             "PTU input token weights": {
                 "uncached": 1,
                 "cached": 0.1,
-                "cacheWrite": 1.25
+                "cacheWrite": 1.25,
+                "cacheWrite12h": 2.5
             },
             "long context": {
                 "output token multiple ratio": 7.5,
                 "input token price per 1k": 0.0002,
                 "input token price per 1k with cache hit": 0.00002,
                 "cache write token price per 1k": 0.00025,
+                "12-hour cache write token price per 1k": 0.0005,
                 "output token price per 1k": 0.00075,
                 "PTU input token weights": {
                     "uncached": 2,
                     "cached": 0.2,
-                    "cacheWrite": 2.5
+                    "cacheWrite": 2.5,
+                    "cacheWrite12h": 5
                 }
             },
             "PTU minumum deployment unit": 15,
@@ -143,7 +246,7 @@
                 "Each PTU supplies 59,400 normalized tokens per minute. Global, Data Zone, and Regional deployments require at least 15 PTUs and round up in 5-PTU increments.",
                 "Assign each input token once to ordinary input, cache read, or cache write. All weights use the short-context input price as the baseline. Select the applicable context tier explicitly.",
                 "Global Standard USD token prices independently verified on 2026-11-13 via https://prices.azure.com/api/retail/prices using East US 2 Azure OpenAI GPT6 6-luna ShortCo/LongCo Std Gl meters (effective 2026-09-01).",
-                "Per million tokens, short context: input USD 0.10, cached input USD 0.01, default cache write USD 0.125, output USD 0.50. Long context: input USD 0.20, cached input USD 0.02, default cache write USD 0.25, output USD 0.75. Extended cache-write retention is not modeled.",
+                "Per million tokens, short context: input USD 0.10, cached input USD 0.01, 30-minute write USD 0.125, 12-hour write USD 0.25, output USD 0.50. Long context: input USD 0.20, cached input USD 0.02, 30-minute write USD 0.25, 12-hour write USD 0.50, output USD 0.75.",
                 "Global Standard PayGO is a benchmark independent of PTU deployment; it is not a Data Zone or Regional quote. PTU commitment prices remain planning assumptions.",
                 "Published latency target: 99% > 100 TPS. Other model entries and the catalog-wide verification date are unchanged."
             ]
@@ -155,28 +258,32 @@
             "input token price per 1k": 0.01,
             "input token price per 1k with cache hit": 0.001,
             "cache write token price per 1k": 0.0125,
+            "12-hour cache write token price per 1k": 0.025,
             "output token price per 1k": 0.05,
             "PTU input token weights": {
                 "uncached": 1,
                 "cached": 0.1,
-                "cacheWrite": 1.25
+                "cacheWrite": 1.25,
+                "cacheWrite12h": 2.5
             },
             "long context": {
                 "output token multiple ratio": 7.5,
                 "input token price per 1k": 0.02,
                 "input token price per 1k with cache hit": 0.002,
                 "cache write token price per 1k": 0.025,
+                "12-hour cache write token price per 1k": 0.05,
                 "output token price per 1k": 0.075,
                 "PTU input token weights": {
                     "uncached": 2,
                     "cached": 0.2,
-                    "cacheWrite": 2.5
+                    "cacheWrite": 2.5,
+                    "cacheWrite12h": 5
                 }
             },
             "PTU minumum deployment unit": 15,
             "PTU scale increment": 5,
-            "regional PTU minimum deployment unit": 50,
-            "regional PTU scale increment": 50,
+            "regional PTU minimum deployment unit": 25,
+            "regional PTU scale increment": 25,
             "input TPM per PTU": 600,
             "PTU price of monthly commitment": 260,
             "PTU price of yearly commitment": 221,
@@ -256,8 +363,8 @@
             "output token price per 1k": 0.0012,
             "PTU minumum deployment unit": 15,
             "PTU scale increment": 5,
-            "regional PTU minimum deployment unit": 50,
-            "regional PTU scale increment": 50,
+            "regional PTU minimum deployment unit": 15,
+            "regional PTU scale increment": 5,
             "input TPM per PTU": 30000,
             "PTU price of monthly commitment": 260,
             "PTU price of yearly commitment": 221,
@@ -274,8 +381,8 @@
             "output token price per 1k": 0.012,
             "PTU minumum deployment unit": 15,
             "PTU scale increment": 5,
-            "regional PTU minimum deployment unit": 50,
-            "regional PTU scale increment": 50,
+            "regional PTU minimum deployment unit": 15,
+            "regional PTU scale increment": 5,
             "input TPM per PTU": 3000,
             "PTU price of monthly commitment": 260,
             "PTU price of yearly commitment": 221,
@@ -292,8 +399,8 @@
             "output token price per 1k": 0.02,
             "PTU minumum deployment unit": 15,
             "PTU scale increment": 5,
-            "regional PTU minimum deployment unit": 50,
-            "regional PTU scale increment": 50,
+            "regional PTU minimum deployment unit": 15,
+            "regional PTU scale increment": 5,
             "input TPM per PTU": 1200,
             "PTU price of monthly commitment": 260,
             "PTU price of yearly commitment": 221,
