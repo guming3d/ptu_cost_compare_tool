@@ -39,6 +39,7 @@ const PAYGO_ONLY_INPUT_KEYS = new Set([
   "cachedInputPricePer1k",
   "outputPricePer1k",
   "cacheWritePricePer1k",
+  "cacheWrite12hPricePer1k",
   "imageInputPricePer1k",
   "paygoPricingScope",
   "paygoStatus",
@@ -46,6 +47,8 @@ const PAYGO_ONLY_INPUT_KEYS = new Set([
 ]);
 
 const SIZING_FORMULAS: Record<string, string> = {
+  "uncached tokens x input weight + cached tokens x cache weight + 30m writes x 30m weight + 12h writes x 12h weight":
+    String.raw`T_{\mathrm{input}}=T_{\mathrm{uncached}}w_{\mathrm{input}}+T_{\mathrm{cached}}w_{\mathrm{read}}+T_{\mathrm{30m}}w_{\mathrm{30m}}+T_{\mathrm{12h}}w_{\mathrm{12h}}`,
   "uncached tokens x input weight + cached tokens x cache weight + cache write tokens x write weight":
     String.raw`T_{\mathrm{input}}=T_{\mathrm{uncached}}w_{\mathrm{input}}+T_{\mathrm{cached}}w_{\mathrm{read}}+T_{\mathrm{write}}w_{\mathrm{write}}`,
   "input tokens x (1 - cache hit rate / 100)":
@@ -80,12 +83,15 @@ const EN_INPUT_LABELS: Record<string, string> = {
   cacheHitRate: "Cache hit rate (%)",
   contextMode: "Context pricing tier",
   cacheWriteTokens: "Cache write tokens",
+  cacheWrite30mTokens: "30-minute cache write tokens",
+  cacheWrite12hTokens: "12-hour cache write tokens",
   minimumPtus: "Minimum PTUs",
   scaleIncrement: "Scale increment",
   inputTpmPerPtu: "Input TPM per PTU",
   inputWeight: "Uncached input weight",
   cachedInputWeight: "Cache read weight",
-  cacheWriteWeight: "Cache write weight",
+  cacheWriteWeight: "30-minute cache write weight",
+  cacheWrite12hWeight: "12-hour cache write weight",
   outputWeight: "Output token weight",
   imageInputWeight: "Image input weight",
   imageOutputWeight: "Image output weight",

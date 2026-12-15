@@ -24,7 +24,7 @@ export function TokenNormalizationPanel({
     value.toLocaleString(locale, { maximumFractionDigits: 4 });
   const normalization = result?.tokenNormalization;
   const inputBucketOrder: NormalizedTokenBucket["category"][] = [
-    "cached", "cacheWrite", "uncached",
+    "cached", "cacheWrite", "cacheWrite12h", "uncached",
   ];
   const inputBuckets = normalization?.buckets.filter((bucket) =>
     inputBucketOrder.includes(bucket.category),
@@ -33,6 +33,11 @@ export function TokenNormalizationPanel({
   );
   const cachedBucket = inputBuckets?.find((bucket) => bucket.category === "cached");
   const cacheWriteBucket = inputBuckets?.find((bucket) => bucket.category === "cacheWrite");
+  const totalWrites = result?.cacheWriteTokens ?? 0;
+  const categoryLabel = (category: NormalizedTokenBucket["category"]) =>
+    category === "cacheWrite" && result?.cacheWrite12hTokens
+      ? text.cacheWrite30m
+      : text.buckets[category];
   const inputPercentage = (tokens: number) =>
     result && result.inputTextTokens > 0 ? tokens / result.inputTextTokens * 100 : 0;
   const normalizedTpm = result?.normalizedTpm;
@@ -42,6 +47,7 @@ export function TokenNormalizationPanel({
     uncached: tier?.["input token price per 1k"],
     cached: tier?.["input token price per 1k with cache hit"],
     cacheWrite: tier?.["cache write token price per 1k"],
+    cacheWrite12h: tier?.["12-hour cache write token price per 1k"],
     output: tier?.["output token price per 1k"],
   };
   const baselinePrice = model["input token price per 1k"];
@@ -111,12 +117,12 @@ export function TokenNormalizationPanel({
                   <span className="normalization-boundary-handle" />
                 </span>
               ) : null}
-              {cacheWriteBucket.tokens > 0 &&
-                cachedBucket.tokens + cacheWriteBucket.tokens < result.inputTextTokens ? (
+              {totalWrites > 0 &&
+                cachedBucket.tokens + totalWrites < result.inputTextTokens ? (
                   <span
                     className="normalization-split-boundary"
                     style={{
-                      left: `${inputPercentage(cachedBucket.tokens + cacheWriteBucket.tokens)}%`,
+                      left: `${inputPercentage(cachedBucket.tokens + totalWrites)}%`,
                     }}
                   >
                     <span className="normalization-boundary-handle" />
@@ -132,7 +138,7 @@ export function TokenNormalizationPanel({
                 <div key={bucket.category}>
                   <dt>
                     <span className={`normalization-swatch normalization-color-${bucket.category}`} />
-                    {text.buckets[bucket.category]}
+                    {categoryLabel(bucket.category)}
                   </dt>
                   <dd>{format(bucket.tokens)}</dd>
                 </div>
@@ -151,8 +157,8 @@ export function TokenNormalizationPanel({
           <p className="normalization-note">
             {text.buckets.cacheWrite}:{" "}
             {cacheWriteOverride
-              ? `${format(cacheWriteBucket.tokens)}. ${text.manualWrites}`
-              : `${format(result.inputTextTokens)} x (100% - ${format(result.cacheHitRate)}%) = ${format(cacheWriteBucket.tokens)}. ${text.automaticWrites}`}
+              ? `${format(totalWrites)}. ${text.manualWrites}`
+              : `${format(result.inputTextTokens)} x (100% - ${format(result.cacheHitRate)}%) = ${format(totalWrites)}. ${text.automaticWrites}`}
           </p>
 
           <h3>{text.conversion}</h3>
@@ -181,7 +187,7 @@ export function TokenNormalizationPanel({
                   <tr key={bucket.category} data-category={bucket.category}>
                     <th scope="row">
                       <span className={`normalization-swatch normalization-color-${bucket.category}`} />
-                      {text.buckets[bucket.category]}
+                      {categoryLabel(bucket.category)}
                     </th>
                     <td>{format(bucket.tokens)}</td>
                     <td>x {format(bucket.weight)} <small>({format(bucket.weight * 100)}%)</small></td>

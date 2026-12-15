@@ -40,6 +40,8 @@ function renderForm(
       onCacheHitRateChange={onChange}
       cacheWriteTokens={0}
       onCacheWriteTokensChange={onChange}
+      cacheWrite12hTokens={selectedModel["long context"]?.["PTU input token weights"]?.cacheWrite12h ? 0 : undefined}
+      onCacheWrite12hTokensChange={onChange}
       cacheWriteOverride={cacheWriteOverride}
       onUseAutomaticCacheWriteTokens={onChange}
       contextMode="long"
@@ -119,10 +121,12 @@ describe("model-specific workload controls", () => {
 
   it.each(["en", "zh-CN"] satisfies Language[])("shows Sol and Luna context controls with the shared price baseline in %s", (language) => {
     const text = getUiText(language).calculator;
-    for (const name of ["gpt-6-sol", "gpt-6.1-sol", "gpt-6-luna"]) {
+    for (const name of ["gpt-6-sol", "gpt-6.1-sol", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra"]) {
       const html = renderForm(name, language);
       expect(html).toContain(text.contextMode);
       expect(html).toContain(text.cacheWriteTokens);
+      expect(html).toContain(text.cacheWrite12hTokens);
+      expect(html).toContain(text.cacheWrite12hHint);
       expect(html).toContain(renderToStaticMarkup(
         <span className="field-hint">{text.normalizedContextHint}</span>,
       ));
@@ -163,6 +167,7 @@ describe("model-specific workload controls", () => {
     for (const name of ["gpt-5.6-luna", "GPT-4o-mini", "GLM 5.2"]) {
       const html = renderForm(name);
       expect(html).not.toContain(text.contextMode);
+      expect(html).not.toContain(text.cacheWrite12hTokens);
       expect(html).not.toContain(text.cacheWriteTokens);
       expect(html).not.toContain(text.imageInputTokens);
       expect(html).not.toContain(text.textInputTokens);
@@ -286,12 +291,19 @@ describe("model-specific workload controls", () => {
     vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
     try {
-      exportResultsToExcel([result], "en");
+      const mixed = calculateScenario({
+        model: bundledCatalog.models.find((entry) => entry["catalog model id"] === "gpt-6.2-sol")!,
+        inputTextTokens: 1000, cacheHitRate: 50, cacheWriteTokens: 200, cacheWrite12hTokens: 80,
+        outputTokens: 100, rpm: 100, images: [], commitmentType: "Monthly", deploymentType: "Regional",
+      });
+      exportResultsToExcel([result, mixed], "en");
       const blob = createObjectURL.mock.calls[0][0] as unknown as Blob;
       const workbook = await blob.text();
       expect(workbook.match(/<td>N\/A<\/td>/g)).toHaveLength(2);
       expect(workbook).toContain(result.paygoPricingScope);
       expect(workbook).toContain("PayGO pricing scope");
+      expect(workbook).toContain(getUiText("en").export.cacheWrite12hTokens);
+      expect(workbook).toContain("<td>200</td><td>80</td>");
       expect(workbook).not.toContain("null");
       expect(link.click).toHaveBeenCalledOnce();
     } finally {

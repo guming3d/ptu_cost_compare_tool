@@ -245,18 +245,28 @@ function getInputTokenSplit(
   inputTokens: number,
   cacheHitRate: number,
   cacheWriteTokens: number,
+  cacheWrite12hTokens = 0,
 ) {
   if (!Number.isFinite(cacheHitRate) || cacheHitRate < 0 || cacheHitRate > 100) {
     throw new Error("Cache hit rate must be between 0 and 100.");
   }
   requireNonNegative(cacheWriteTokens, "Cache write tokens");
+  requireNonNegative(cacheWrite12hTokens, "12-hour cache write tokens");
+  if (cacheWrite12hTokens > cacheWriteTokens) {
+    throw new Error("12-hour cache writes cannot exceed total cache writes.");
+  }
   const nonCachedTokens = calculateAutomaticCacheWriteTokens(inputTokens, cacheHitRate);
   const cachedTokens = inputTokens - nonCachedTokens;
   const uncachedTokens = nonCachedTokens - cacheWriteTokens;
   if (uncachedTokens < 0) {
     throw new Error("Cache reads and writes cannot exceed total input tokens.");
   }
-  return { cachedTokens, uncachedTokens, cacheWriteTokens };
+  return {
+    cachedTokens,
+    uncachedTokens,
+    cacheWrite30mTokens: cacheWriteTokens - cacheWrite12hTokens,
+    cacheWrite12hTokens,
+  };
 }
 
 function normalizeTokenBucket(
@@ -280,6 +290,7 @@ export function calculateProvisionedPtuNum(
   options: {
     inputWeights?: PtuInputTokenWeights;
     cacheWriteTokens?: number;
+    cacheWrite12hTokens?: number;
     imageInputRatio?: number;
   } = {},
 ): {
@@ -291,8 +302,10 @@ export function calculateProvisionedPtuNum(
   Object.entries(weights).forEach(([key, value]) =>
     requireNonNegative(value, `PTU input weight ${key}`),
   );
-  const tokens = getInputTokenSplit(inputTokens, cacheHitRate, options.cacheWriteTokens ?? 0);
-  if (tokens.cacheWriteTokens > 0 && !options.inputWeights) {
+  const tokens = getInputTokenSplit(
+    inputTokens, cacheHitRate, options.cacheWriteTokens ?? 0, options.cacheWrite12hTokens,
+  );
+  if ((options.cacheWriteTokens ?? 0) > 0 && !options.inputWeights) {
     throw new Error("Cache writes require configured PTU input token weights.");
   }
   const imageInputRatio = requirePositive(options.imageInputRatio ?? 1, "Image input ratio");
@@ -301,7 +314,11 @@ export function calculateProvisionedPtuNum(
     ? [
         normalizeTokenBucket("uncached", tokens.uncachedTokens, weights.uncached),
         normalizeTokenBucket("cached", tokens.cachedTokens, weights.cached),
-        normalizeTokenBucket("cacheWrite", tokens.cacheWriteTokens, weights.cacheWrite),
+        normalizeTokenBucket("cacheWrite", tokens.cacheWrite30mTokens, weights.cacheWrite),
+        ...(tokens.cacheWrite12hTokens > 0
+          ? [normalizeTokenBucket("cacheWrite12h", tokens.cacheWrite12hTokens,
+              requirePositive(weights.cacheWrite12h, "12-hour cache write weight"))]
+          : []),
       ]
     : undefined;
   const effectiveTextInput = inputBuckets
@@ -355,6 +372,7 @@ export function calculatePaygoCost(
   imageInputTokens = 0,
   imageCount = 0,
   cacheWriteTokens = 0,
+  cacheWrite12hTokens = 0,
 ): CostBreakdown | null {
   if (!Number.isFinite(cacheHitRate) || cacheHitRate < 0 || cacheHitRate > 100) {
     throw new Error("Cache hit rate must be between 0 and 100.");
@@ -363,11 +381,12 @@ export function calculatePaygoCost(
   requireNonNegative(imageCount, "Image count");
 
   const monthlyRequests = rpm * MINUTES_PER_MONTH;
-  const { cachedTokens: cachedInputTokens, uncachedTokens: nonCachedInputTokens } =
+  const { cachedTokens: cachedInputTokens, uncachedTokens: nonCachedInputTokens, cacheWrite30mTokens } =
     getInputTokenSplit(
       inputTokens,
       usesImageTokenSizing(model) ? 0 : cacheHitRate,
       cacheWriteTokens,
+      cacheWrite12hTokens,
     );
   const imagePrice = usesImageTokenSizing(model)
     ? model["image input token price per 1k"]
@@ -375,7 +394,8 @@ export function calculatePaygoCost(
   const applicablePrices = [
     [nonCachedInputTokens, model["input token price per 1k"]],
     [cachedInputTokens, model["input token price per 1k with cache hit"]],
-    [cacheWriteTokens, model["cache write token price per 1k"]],
+    [cacheWrite30mTokens, model["cache write token price per 1k"]],
+    [cacheWrite12hTokens, model["12-hour cache write token price per 1k"]],
     [outputTokens, model["output token price per 1k"]],
     [imageInputTokens, imagePrice],
   ];
@@ -389,10 +409,10 @@ export function calculatePaygoCost(
   ) {
     return null;
   }
-  const cacheWriteCost = cacheWriteTokens > 0
-    ? ((cacheWriteTokens * monthlyRequests) / 1000) *
-      requirePositive(model["cache write token price per 1k"], "Cache write price")
-    : 0;
+  const cacheWriteCost =
+    (cacheWrite30mTokens * (model["cache write token price per 1k"] ?? 0) +
+      cacheWrite12hTokens * (model["12-hour cache write token price per 1k"] ?? 0)) *
+    monthlyRequests / 1000;
   const nonCachedInputCost =
     ((nonCachedInputTokens * monthlyRequests) / 1000) *
     (model["input token price per 1k"] ?? 0);
@@ -647,12 +667,14 @@ function buildExplanation(args: {
   const monthlyRequests = input.rpm * MINUTES_PER_MONTH;
   const {
     cachedTokens,
-    cacheWriteTokens,
+    cacheWrite30mTokens,
+    cacheWrite12hTokens,
     uncachedTokens: nonCachedTokens,
   } = getInputTokenSplit(
     input.inputTextTokens,
     input.cacheHitRate,
     input.cacheWriteTokens ?? 0,
+    input.cacheWrite12hTokens,
   );
   const steps: CalculationStep[] = [
     {
@@ -676,13 +698,16 @@ function buildExplanation(args: {
     });
 
     if (model["PTU input token weights"]) {
+      const writePrices = `${cacheWrite30mTokens} x ${model["cache write token price per 1k"]}` +
+        (cacheWrite12hTokens ? ` + ${cacheWrite12hTokens} x ${model["12-hour cache write token price per 1k"]}` : "");
       steps[1] = {
         output: "Monthly PayGO input cost",
         result: paygo.inputCost,
         unit: "USD/month",
-        formula:
-          "(uncached tokens x input price + cached tokens x cached price + cache write tokens x write price) x monthly requests / 1,000",
-        substitution: `(${nonCachedTokens} x ${model["input token price per 1k"]} + ${cachedTokens} x ${model["input token price per 1k with cache hit"]} + ${cacheWriteTokens} x ${model["cache write token price per 1k"]}) x ${monthlyRequests} / 1,000 = ${paygo.inputCost.toFixed(2)}`,
+        formula: cacheWrite12hTokens
+          ? "(uncached tokens x input price + cached tokens x cached price + 30m writes x 30m price + 12h writes x 12h price) x monthly requests / 1,000"
+          : "(uncached tokens x input price + cached tokens x cached price + cache write tokens x write price) x monthly requests / 1,000",
+        substitution: `(${nonCachedTokens} x ${model["input token price per 1k"]} + ${cachedTokens} x ${model["input token price per 1k with cache hit"]} + ${writePrices}) x ${monthlyRequests} / 1,000 = ${paygo.inputCost.toFixed(2)}`,
       };
     }
 
@@ -740,7 +765,9 @@ function buildExplanation(args: {
     }
     const outputRatio = getOutputRatio(model);
     const imageInputRatio = getImageInputRatio(model);
-    const weights = model["PTU input token weights"];
+    const textBuckets = metrics.tokenNormalization?.buckets.filter(
+      (bucket) => bucket.category !== "image" && bucket.category !== "output",
+    );
     const inputTpmPerPtu = requirePositive(
       getDeploymentCapacity(input).inputTpmPerPtu,
       "Input TPM per PTU",
@@ -754,11 +781,13 @@ function buildExplanation(args: {
         output: "Effective text input tokens",
         result: metrics.effectiveTextInput,
         unit: "tokens/request",
-        formula: weights
-          ? "uncached tokens x input weight + cached tokens x cache weight + cache write tokens x write weight"
+        formula: textBuckets
+          ? cacheWrite12hTokens
+            ? "uncached tokens x input weight + cached tokens x cache weight + 30m writes x 30m weight + 12h writes x 12h weight"
+            : "uncached tokens x input weight + cached tokens x cache weight + cache write tokens x write weight"
           : "input tokens x (1 - cache hit rate / 100)",
-        substitution: weights
-          ? `${nonCachedTokens} x ${weights.uncached} + ${cachedTokens} x ${weights.cached} + ${cacheWriteTokens} x ${weights.cacheWrite} = ${metrics.effectiveTextInput.toFixed(2)}`
+        substitution: textBuckets
+          ? `${textBuckets.map(({ tokens, weight }) => `${tokens} x ${weight}`).join(" + ")} = ${metrics.effectiveTextInput.toFixed(2)}`
           : `${input.inputTextTokens} x (1 - ${input.cacheHitRate} / 100) = ${metrics.effectiveTextInput.toFixed(2)}`,
       },
       {
@@ -909,7 +938,13 @@ function buildExplanation(args: {
       ptuDiscount: discount,
       ...(model["PTU input token weights"] ? {
         contextMode: input.contextMode ?? "short",
-        cacheWriteTokens,
+        cacheWriteTokens: input.cacheWriteTokens ?? 0,
+        ...(cacheWrite12hTokens ? {
+          cacheWrite30mTokens,
+          cacheWrite12hTokens,
+          cacheWrite12hWeight: model["PTU input token weights"].cacheWrite12h!,
+          cacheWrite12hPricePer1k: model["12-hour cache write token price per 1k"] ?? "N/A",
+        } : {}),
         cacheWritePricePer1k: requirePositive(model["cache write token price per 1k"], "Cache write price"),
         inputWeight: model["PTU input token weights"].uncached,
         cachedInputWeight: model["PTU input token weights"].cached,
@@ -989,6 +1024,7 @@ function calculateScenarioValues(input: ScenarioInput): ScenarioCalculation {
       {
         inputWeights: model["PTU input token weights"],
         cacheWriteTokens: input.cacheWriteTokens,
+        cacheWrite12hTokens: input.cacheWrite12hTokens,
         imageInputRatio: getImageInputRatio(model),
       },
     );
@@ -1029,6 +1065,7 @@ function calculateScenarioValues(input: ScenarioInput): ScenarioCalculation {
     inputImageTokens,
     input.images.length,
     input.cacheWriteTokens,
+    input.cacheWrite12hTokens,
   );
   const ptuPricing = calculatePtuCost(
     requiredPtus,
@@ -1134,6 +1171,7 @@ export function calculateScenario(input: ScenarioInput): ComparisonResult {
     ...(input.model["PTU input token weights"] ? {
       contextMode: input.contextMode ?? "short",
       cacheWriteTokens: input.cacheWriteTokens ?? 0,
+      cacheWrite12hTokens: input.cacheWrite12hTokens ?? 0,
     } : {}),
     explanation,
   };

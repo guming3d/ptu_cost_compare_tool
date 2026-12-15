@@ -54,6 +54,7 @@ function App() {
   const [contextMode, setContextMode] = useState<ContextMode>("short");
   const [cacheWriteTokensOverride, setCacheWriteTokensOverride] =
     useState<number | null>(null);
+  const [cacheWrite12hTokens, setCacheWrite12hTokens] = useState(0);
   const [imageInputTokens, setImageInputTokens] = useState(0);
   const [images, setImages] = useState<WorkloadImage[]>([]);
   const [deploymentType, setDeploymentType] =
@@ -86,6 +87,10 @@ function App() {
   const cacheWriteTokens =
     cacheWriteTokensOverride ??
     calculateAutomaticCacheWriteTokens(inputTextTokens, cacheHitRate);
+  const contextTier = contextMode === "long" ? selectedModel["long context"] : selectedModel;
+  const active12hWrites = contextTier?.["PTU input token weights"]?.cacheWrite12h
+    ? cacheWrite12hTokens
+    : undefined;
 
   useEffect(() => {
     const selectedStillExists = catalog.models.some(
@@ -123,6 +128,7 @@ function App() {
       cacheWriteTokens: selectedModel["PTU input token weights"]
         ? cacheWriteTokens
         : undefined,
+      cacheWrite12hTokens: active12hWrites,
       imageInputTokens: usesImageTokenSizing(selectedModel)
         ? imageInputTokens
         : undefined,
@@ -140,6 +146,7 @@ function App() {
       selectedModel,
       contextMode,
       cacheWriteTokens,
+      active12hWrites,
       imageInputTokens,
     ],
   );
@@ -330,6 +337,8 @@ function App() {
               onContextModeChange={setContextMode}
               cacheWriteTokens={cacheWriteTokens}
               onCacheWriteTokensChange={setCacheWriteTokensOverride}
+              cacheWrite12hTokens={active12hWrites}
+              onCacheWrite12hTokensChange={setCacheWrite12hTokens}
               cacheWriteOverride={cacheWriteTokensOverride !== null}
               onUseAutomaticCacheWriteTokens={() => setCacheWriteTokensOverride(null)}
               imageInputTokens={imageInputTokens}

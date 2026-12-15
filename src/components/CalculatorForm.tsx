@@ -24,6 +24,8 @@ interface CalculatorFormProps {
   onContextModeChange: (value: ContextMode) => void;
   cacheWriteTokens: number;
   onCacheWriteTokensChange: (value: number) => void;
+  cacheWrite12hTokens: number | undefined;
+  onCacheWrite12hTokensChange: (value: number) => void;
   cacheWriteOverride: boolean;
   onUseAutomaticCacheWriteTokens: () => void;
   imageInputTokens: number;
@@ -77,6 +79,8 @@ export function CalculatorForm({
   onContextModeChange,
   cacheWriteTokens,
   onCacheWriteTokensChange,
+  cacheWrite12hTokens,
+  onCacheWrite12hTokensChange,
   cacheWriteOverride,
   onUseAutomaticCacheWriteTokens,
   imageInputTokens,
@@ -281,6 +285,17 @@ export function CalculatorForm({
             >
               {text.useAutomaticCacheWrites}
             </button>
+          ) : null}
+          {cacheWrite12hTokens !== undefined ? (
+            <NumberField
+              id="cache-write-12h"
+              label={text.cacheWrite12hTokens}
+              value={cacheWrite12hTokens}
+              onChange={onCacheWrite12hTokensChange}
+              step={0.01}
+              max={cacheWriteTokens}
+              hint={text.cacheWrite12hHint}
+            />
           ) : null}
         </>
       ) : null}

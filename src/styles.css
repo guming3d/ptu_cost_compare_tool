@@ -783,6 +783,10 @@ html[data-theme="dark"] .normalization-panel {
   background: var(--normalization-cache-write);
 }
 
+.normalization-color-cacheWrite12h {
+  background: color-mix(in srgb, var(--normalization-cache-write) 65%, var(--cp-text));
+}
+
 .normalization-color-image,
 .normalization-color-output {
   background: var(--cp-text);
@@ -790,7 +794,8 @@ html[data-theme="dark"] .normalization-panel {
 
 .normalization-split-legend {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 12px;
   margin: 16px 0 0;
   font-size: 0.75rem;

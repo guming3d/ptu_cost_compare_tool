@@ -22,6 +22,8 @@ const image = model("gpt-image-2 (");
 const sol = model("gpt-6-sol");
 const sol61 = model("gpt-6.1-sol");
 const luna = model("gpt-6-luna");
+const sol62 = model("gpt-6.2-sol");
+const astra62 = model("gpt-6.2-astra");
 
 function scenario(selectedModel: ModelConfig, changes: Partial<ScenarioInput> = {}): ScenarioInput {
   return {
@@ -143,14 +145,14 @@ describe("GPT-6 Astra normalized token accounting", () => {
     },
   );
 
-  it("defaults to short context and uses 50-PTU regional increments", () => {
+  it("defaults to short context and uses 25-PTU regional increments", () => {
     const result = calculateScenario(scenario(astra, {
       cacheWriteTokens: 200,
       deploymentType: "Regional",
     }));
     expect(result.contextMode).toBe("short");
     expect(result.normalizedTpm).toBe(11000);
-    expect(result.deployedPtus).toBe(50);
+    expect(result.deployedPtus).toBe(25);
   });
 
   it.each([
@@ -319,8 +321,8 @@ describe.each([
       "input TPM per PTU": 3000,
       "PTU minumum deployment unit": 15,
       "PTU scale increment": 5,
-      "regional PTU minimum deployment unit": 50,
-      "regional PTU scale increment": 50,
+      "regional PTU minimum deployment unit": selectedModel === sol ? 15 : 25,
+      "regional PTU scale increment": selectedModel === sol ? 5 : 25,
       "input token price per 1k": 0.002,
       "input token price per 1k with cache hit": shortCachePrice,
       "cache write token price per 1k": 0.0025,
@@ -390,8 +392,9 @@ describe.each([
     expect(result.explanation.steps.find((step) => step.output === "Normalized TPM")?.result)
       .toBe(result.normalizedTpm);
     const regional = calculateScenario({ ...input, deploymentType: "Regional", commitmentType: "Yearly" });
-    expect(regional.deployedPtus).toBe(isLong ? 100 : 50);
-    expect(regional.ptuCost).toBe((isLong ? 100 : 50) * 221);
+    const regionalPtus = selectedModel === sol ? result.deployedPtus : isLong ? 75 : 50;
+    expect(regional.deployedPtus).toBe(regionalPtus);
+    expect(regional.ptuCost).toBe(regionalPtus * 221);
     expect(regional.paygoCost).toBe(result.paygoCost);
   });
 
@@ -423,6 +426,76 @@ describe.each([
       .toThrow("Cache reads and writes cannot exceed total input tokens.");
   });
 });
+
+describe("GPT-6 cache retention", () => {
+  it.each([
+    [sol62, "short", 117500, 2950, 40, 50, 0.00235],
+    [sol62, "long", 210000, 2950, 75, 75, 0.0042],
+    [astra62, "short", 117500, 750, 160, 175, 0.0094],
+    [astra62, "long", 210000, 750, 280, 300, 0.0168],
+  ] as const)("prices and sizes mixed writes for %s (%s)",
+    (selected, contextMode, tpm, capacity, globalPtus, regionalPtus, costPerRequest) => {
+      const input = scenario(selected, { rpm: 100, contextMode, cacheWriteTokens: 200, cacheWrite12hTokens: 80 });
+      const result = calculateScenario(input);
+      expect(result.normalizedTpm).toBe(tpm);
+      expect(result.requiredPtus).toBeCloseTo(tpm / capacity);
+      expect(result.deployedPtus).toBe(globalPtus);
+      expect(result.paygoCost).toBeCloseTo(costPerRequest * 100 * MINUTES_PER_MONTH);
+      expect(result.tokenNormalization?.buckets.map((b) => b.tokens)).toEqual([300, 500, 120, 80, 100]);
+      expect(result.explanation.inputs).toMatchObject({
+        cacheWriteTokens: 200, cacheWrite30mTokens: 120, cacheWrite12hTokens: 80,
+      });
+      const regional = calculateCostOptimization(input).configurations.find(
+        (config) => config.deploymentType === "Regional" && config.commitmentType === "Monthly",
+      );
+      expect(regional?.current.deployedPtus).toBe(regionalPtus);
+      expect(regional?.current.paygoCost).toBeCloseTo(result.paygoCost!);
+    },
+  );
+
+  it.each([
+    ["gpt-6-astra", 25], ["gpt-6-luna", 0.25], ["gpt-6-sol", 5],
+    ["gpt-6.1-sol", 5], ["gpt-6.2-sol", 5], ["gpt-6.2-astra", 20],
+  ] as const)("counts all-12h writes only once for %s", (name, shortPricePerMillion) => {
+    for (const contextMode of ["short", "long"] as const) {
+      const result = calculateScenario(scenario(model(name), {
+        contextMode, cacheHitRate: 0, cacheWriteTokens: 1000, cacheWrite12hTokens: 1000,
+        outputTokens: 0, rpm: 1000,
+      }));
+      const factor = contextMode === "short" ? 1 : 2;
+      expect(result.normalizedTpm).toBe(2_500_000 * factor);
+      expect(result.paygoCost).toBeCloseTo(shortPricePerMillion * factor * MINUTES_PER_MONTH);
+      expect(result.paygoBreakdown?.cacheWriteCost).toBe(result.paygoCost);
+    }
+  });
+
+  it.each([-1, 201, NaN, Infinity])("rejects invalid 12-hour subsets: %s", (cacheWrite12hTokens) => {
+    expect(() => calculateScenario(scenario(sol62, { cacheWriteTokens: 200, cacheWrite12hTokens })))
+      .toThrow(/12-hour cache/);
+  });
+
+  it("keeps legacy catalogs usable without silently treating 12-hour writes as 30-minute writes", () => {
+    const legacy = structuredClone(sol);
+    for (const tier of [legacy, legacy["long context"]!]) {
+      delete tier["PTU input token weights"]!.cacheWrite12h;
+      delete tier["12-hour cache write token price per 1k"];
+    }
+    expect(isCatalogDocument({ ...bundledCatalog, models: [legacy] })).toBe(true);
+    expect(calculateScenario(scenario(legacy, { cacheWriteTokens: 200 })).normalizedTpm).toBe(11000);
+    expect(() => calculateScenario(scenario(legacy, { cacheWriteTokens: 200, cacheWrite12hTokens: 1 })))
+      .toThrow(/12-hour cache write weight/);
+  });
+});
+
+it.each(["gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol", "gpt-6-sol"])(
+  "uses a Regional minimum of 15 and increment of 5 for %s", (name) => {
+    const selected = model(name);
+    const input = scenario(selected, { deploymentType: "Regional", cacheHitRate: 0, outputTokens: 0, rpm: 1 });
+    expect(calculateScenario(input).deployedPtus).toBe(15);
+    expect(calculateScenario({ ...input, inputTextTokens: selected["input TPM per PTU"]! * 15 + 1 })
+      .deployedPtus).toBe(20);
+  },
+);
 
 describe("GPT-6 Luna normalized sizing", () => {
   it.each([
@@ -525,6 +598,8 @@ describe("normalized model catalog configuration", () => {
     { "long context": {} },
     { "long context": { ...astra["long context"], "output token multiple ratio": 0 } },
     { "cache write token price per 1k": undefined },
+    { "12-hour cache write token price per 1k": null },
+    { "long context": { ...astra["long context"], "12-hour cache write token price per 1k": -1 } },
   ])("rejects invalid Astra fields: %j", (changes) => {
     expect(isCatalogDocument({
       ...bundledCatalog,
@@ -544,7 +619,7 @@ describe("normalized model catalog configuration", () => {
   });
 
   it("does not enable normalized cache accounting for existing models", () => {
-    for (const entry of bundledCatalog.models.filter((item) => ![astra, image, sol, sol61, luna].includes(item) && !item["model name"].includes("gpt-image-2.5-flare"))) {
+    for (const entry of bundledCatalog.models.filter((item) => ![astra, image, sol, sol61, luna, sol62, astra62].includes(item) && !item["model name"].includes("gpt-image-2.5-flare"))) {
       expect(entry["PTU input token weights"]).toBeUndefined();
       expect(entry["long context"]).toBeUndefined();
       expect(entry["image input TPM per PTU"]).toBeUndefined();
